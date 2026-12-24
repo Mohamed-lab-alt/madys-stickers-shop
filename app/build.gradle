@@ -4,10 +4,10 @@ android {
     compileSdk 34
     defaultConfig {
         applicationId 'com.mady.stickersshop'
-        minSdk 26
+        minSdk 24
         targetSdk 34
-        versionCode 4
-        versionName '3.1.0'
+        versionCode 5
+        versionName '3.2.0'
     }
     buildTypes {
         release { minifyEnabled false }
@@ -15,3 +15,18 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
 }
+tasks.register('decodeIcons') {
+    doLast {
+        ['mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi'].each { d ->
+            def src = rootProject.file("icons/ic_launcher-${d}.png.b64")
+            if (src.exists()) {
+                def out = file("src/main/res/mipmap-${d}/ic_launcher.png")
+                out.parentFile.mkdirs()
+                out.bytes = src.text.trim().decodeBase64()
+            }
+        }
+        def fg = rootProject.file('icons/ic_launcher_fg.png.b64')
+        if (fg.exists()) file('src/main/res/drawable/ic_launcher_fg.png').bytes = fg.text.trim().decodeBase64()
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'decodeIcons' }
