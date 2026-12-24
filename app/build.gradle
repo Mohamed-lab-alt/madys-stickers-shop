@@ -25,6 +25,7 @@ tasks.register('decodeIcons') {
                 out.bytes = src.text.trim().decodeBase64()
             }
         }
+        file('src/main/res/drawable/ic_launcher_fg.xml').delete() // avoid duplicate drawable with decoded PNG
         def fg = rootProject.file('icons/ic_launcher_fg.png.b64')
         if (fg.exists()) file('src/main/res/drawable/ic_launcher_fg.png').bytes = fg.text.trim().decodeBase64()
     }
