@@ -17,13 +17,13 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final String REPO="Mohamed-lab-alt/madys-stickers-shop";
-    static final String VERSION="v3.3.0";
+    static final String VERSION="v4.0.0";
     static final int READY=15, CUSTOM=20;
-    static final int PINK=0xFFFF2D78, PURPLE=0xFF7A4FD0, GOLD=0xFFFFC531, GREEN=0xFF25D366;
+    static final int PINK=0xFFFF2D78, PURPLE=0xFF7A4FD0, GOLD=0xFFFFC531, GREEN=0xFF25D366, TEAL=0xFF00C2A8, CORAL=0xFFFF6B4A;
     // theme (dark default, light toggle)
     boolean dark=true;
     int BG,CARD,INK,MUT,SURF,CHIP;
-    void applyTheme(){ if(dark){BG=0xFF120A24;CARD=0xFFFFFFFF;INK=0xFF241547;MUT=0xFFCFC3F5;SURF=0xFF1E123F;CHIP=0xFF33205F;}
+    void applyTheme(){ if(dark){BG=0xFF160B2E;CARD=0xFFFFFFFF;INK=0xFF241547;MUT=0xFFD8CCFF;SURF=0xFF241547;CHIP=0xFF3A2470;}
         else{BG=0xFFF6F1FF;CARD=0xFFFFFFFF;INK=0xFF241547;MUT=0xFF6B5B9E;SURF=0xFFFFFFFF;CHIP=0xFFE7DEFF;} }
     LinearLayout content, bottomNav, root;
     JSONArray items=new JSONArray();
@@ -183,10 +183,10 @@ public class MainActivity extends Activity {
     }
     LinearLayout gridHolder;
     void hero(){LinearLayout hero=col();hero.setBackground(grad(0xFF5B21B6,PINK,20));hero.setPadding(dp(6),dp(6),dp(6),dp(8));hero.setElevation(dp(6));
-        try{byte[] raw=android.util.Base64.decode(readAsset("banner.b64"),android.util.Base64.DEFAULT);
+        try{String asset="banner.b64";try{readAsset("promo-canva.b64");asset="promo-canva.b64";}catch(Exception ignored2){} byte[] raw=android.util.Base64.decode(readAsset(asset),android.util.Base64.DEFAULT);
             Bitmap bm=BitmapFactory.decodeByteArray(raw,0,raw.length);
             ImageView iv=new ImageView(this);iv.setScaleType(ImageView.ScaleType.CENTER_CROP);iv.setImageBitmap(bm);
-            hero.addView(iv,new LinearLayout.LayoutParams(-1,dp(148)));}catch(Exception ignored){
+            iv.setBackground(round(Color.WHITE,16));hero.addView(iv,new LinearLayout.LayoutParams(-1,dp(170)));}catch(Exception ignored){
             hero.addView(tv("✨ كوليكشن الستيكرات وصل",19,Color.WHITE,true));}
         Button b=btn("اطلب تصميمك الخاص 🎨 • كوبون MADY10 خصم 10%",0xFF241547);b.setOnClickListener(v->{tab=5;buildNav();showCustom();});
         add(hero,b,-1,dp(42),3);add(content,hero,-1,-2,4);fadeIn(hero,60);}
@@ -206,8 +206,14 @@ public class MainActivity extends Activity {
         LinearLayout perks=row();
         for(String p:new String[]{"💵 15 جنيه","📏 4 سم","🤝 استلام قريب","🎟️ MADY10"}){TextView t=tv(p,11,dark?Color.WHITE:INK,true);t.setGravity(Gravity.CENTER);t.setBackground(round(CHIP,14));t.setPadding(dp(2),dp(7),dp(2),dp(7));t.setSingleLine(true);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));perks.addView(t,lp);}
-        content.addView(perks);chips();
-        content.addView(tv("تسوق الستيكرات 🛍️",17,dark?Color.WHITE:INK,true));
+        content.addView(perks);
+        LinearLayout promo=row();promo.setBackground(grad(CORAL,GOLD,18));promo.setPadding(dp(12),dp(10),dp(12),dp(10));promo.setGravity(Gravity.CENTER_VERTICAL);promo.setElevation(dp(5));
+        LinearLayout pt=col();pt.addView(tv("🔥 عرض الإطلاق",16,Color.WHITE,true));pt.addView(tv("كوبون MADY10 = خصم 10% على الجاهز",13,Color.WHITE,false));
+        promo.addView(pt,new LinearLayout.LayoutParams(0,-2,1));
+        Button pb2=btn("استخدمه",0xFF241547);pb2.setOnClickListener(v->{coupon="MADY10";saveState();Toast.makeText(this,"اتفعّل MADY10 🎟️",Toast.LENGTH_SHORT).show();tab=3;buildNav();showCart();});
+        promo.addView(pb2,new LinearLayout.LayoutParams(dp(96),dp(44)));add(content,promo,-1,-2,4);fadeIn(promo,120);
+        chips();
+        content.addView(tv("تسوق الستيكرات 🛍️",19,dark?Color.WHITE:INK,true));content.addView(tv("جاهز 15 جنيه • خاص 20 جنيه • الدفع عند الاستلام",12,GOLD,true));
         gridHolder=col();content.addView(gridHolder);renderGridOnly();
         if(cartCount()>0){Button sticky=btn("🛒 أكمل الطلب • "+cartCount()+" ستيكر = "+cartTotal()+" جنيه",PINK);
             sticky.setOnClickListener(v->{tab=3;buildNav();showCart();});add(content,sticky,-1,dp(56),6);fadeIn(sticky,200);}}
@@ -236,7 +242,7 @@ public class MainActivity extends Activity {
         card.addView(tv(catOf(id)+" • 4 سم • جاهز",11,0xFF7A6AA8,false));
         card.addView(tv(stars(ratingFor(id))+" "+String.format(Locale.US,"%.1f",ratingFor(id)),11,0xFFF59E0B,true));
         LinearLayout pr=row();pr.setGravity(Gravity.CENTER_VERTICAL);
-        TextView price=tv("💵 "+READY+" جنيه",16,Color.WHITE,true);price.setBackground(round(PINK,10));price.setPadding(dp(8),dp(3),dp(8),dp(3));price.setGravity(Gravity.CENTER);pr.addView(price,new LinearLayout.LayoutParams(0,-2,1));
+        TextView price=tv("💵 "+READY+" جنيه",16,Color.WHITE,true);price.setBackground(grad(PINK,CORAL,10));price.setPadding(dp(8),dp(3),dp(8),dp(3));price.setGravity(Gravity.CENTER);pr.addView(price,new LinearLayout.LayoutParams(0,-2,1));
         pr.addView(tv("خاص "+CUSTOM,11,0xFF9A8BC4,false));card.addView(pr);
         Button addB=btn("ضيف للسلة 🛒",PINK);
         addB.setOnClickListener(v->{pop(addB);cart.put(id,cart.getOrDefault(id,0)+1);saveState();Toast.makeText(this,"اتضاف للسلة ✅",Toast.LENGTH_SHORT).show();
@@ -325,7 +331,7 @@ public class MainActivity extends Activity {
     void showCategories(){content.removeAllViews();header();content.addView(tv("تصفح بالتصنيف 🧭",22,dark?Color.WHITE:INK,true));
         String[][] cats={{"🔥","الأكثر طلبًا","اللي الناس بتطلبه أكتر"},{"🌸","أنمي","شخصيات وستايل أنمي"},{"🧸","كيوت","لطيف وملون"},{"⭐","مميز ⭐","قطع مميزة من الكوليكشن"},{"🛍️","الكل","كل الـ23 تصميم"}};
         int delay=0;
-        for(String[] c:cats){LinearLayout box=row();box.setBackground(grad(dark?0xFF33205F:0xFF7A4FD0,PINK,20));box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setGravity(Gravity.CENTER_VERTICAL);pressFx(box);
+        for(String[] c:cats){LinearLayout box=row();box.setBackground(grad(new int[]{0xFF7A4FD0,0xFFFF2D78,0xFF00C2A8,0xFFFF8A00,0xFF5B21B6}[Math.abs(c[1].hashCode())%5],PINK,20));box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setGravity(Gravity.CENTER_VERTICAL);pressFx(box);
             box.addView(tv(c[0],30,Color.WHITE,false));
             LinearLayout t=col();t.addView(tv(c[1],19,Color.WHITE,true));t.addView(tv(c[2],13,0xFFFFE3EF,false));
             box.addView(t,new LinearLayout.LayoutParams(0,-2,1));box.addView(tv("›",28,GOLD,true));
@@ -343,14 +349,14 @@ public class MainActivity extends Activity {
     // local order tracking
     JSONArray orders(){ try{return new JSONArray(prefs.getString("orders","[]"));}catch(Exception e){return new JSONArray();} }
     String saveOrder(String summary,int total){return saveOrder(summary,total,"");}
-    String saveOrder(String summary,int total,String details){ String code="SL-"+(1000+orders().length()+1);
+    String saveOrder(String summary,int total,String details){ String code="SL-"+(System.currentTimeMillis()%100000)+"-"+(100+new Random().nextInt(900));
         try{JSONArray a=orders();JSONObject o=new JSONObject();
             o.put("code",code);o.put("summary",summary);o.put("total",total);o.put("status",0);o.put("details",details);
             o.put("date",new SimpleDateFormat("dd/MM HH:mm",Locale.US).format(new Date()));a.put(o);
             prefs.edit().putString("orders",a.toString()).apply();}catch(Exception ignored){}
         notifyUser(code.hashCode(),"تم استلام طلبك 📦","طلب "+code+" اتسجل. تابع حالته من تبويب طلباتي.");
         return code; }
-    String[] STATUS={"تم الاستلام 📥","بيتجهز 🎨","جاهز للاستلام ✅","تم الاستلام 🎉"};
+    String[] STATUS={"تم الاستلام 📥","بيتجهز 🎨","جاهز للاستلام ✅","تم التسليم 🎉","اترفض ❌","اتلغى 🚫"};
     void showOrders(){content.removeAllViews();header();content.addView(tv("طلباتي 📦",22,dark?Color.WHITE:INK,true));
         JSONArray a=orders();
         if(a.length()==0){content.addView(tv("لسه معملتش طلبات. أول طلب هيظهر هنا وتقدر تتبعه خطوة بخطوة.",16,MUT,false));
@@ -365,19 +371,18 @@ public class MainActivity extends Activity {
             box.addView(tv("الإجمالي: "+o.optInt("total")+" جنيه • الدفع عند الاستلام",15,PINK,true));
             // timeline
             LinearLayout tl=row();tl.setGravity(Gravity.CENTER_VERTICAL);
-            for(int s=0;s<4;s++){TextView dot=tv(s<=st?"●":"○",20,s<=st?PINK:0xFFD8CEF5,true);dot.setGravity(Gravity.CENTER);
+            int stc=Math.min(st,3);for(int s=0;s<4;s++){TextView dot=tv(s<=stc?"●":"○",20,s<=stc?PINK:0xFFD8CEF5,true);dot.setGravity(Gravity.CENTER);
                 tl.addView(dot,new LinearLayout.LayoutParams(0,-2,1));
-                if(s<3){View line=new View(this);line.setBackgroundColor(s<st?PINK:0xFFD8CEF5);tl.addView(line,new LinearLayout.LayoutParams(0,dp(3),1));}}
+                if(s<3){View line=new View(this);line.setBackgroundColor(s<stc?PINK:0xFFD8CEF5);tl.addView(line,new LinearLayout.LayoutParams(0,dp(3),1));}}
             box.addView(tl);
             LinearLayout labels=row();
-            for(int s=0;s<4;s++){TextView l=tv(STATUS[s],10,s==st?PINK:0xFF9A8BC4,s==st);l.setGravity(Gravity.CENTER);labels.addView(l,new LinearLayout.LayoutParams(0,-2,1));}
+            for(int s=0;s<4;s++){TextView l=tv(STATUS[s],10,s==stc?PINK:0xFF9A8BC4,s==stc);l.setGravity(Gravity.CENTER);labels.addView(l,new LinearLayout.LayoutParams(0,-2,1));}
             box.addView(labels);
-            if(st<3){Button adv=btn("تحديث الحالة: "+STATUS[st+1],PURPLE);
-                adv.setOnClickListener(v->{try{JSONArray all=orders();all.getJSONObject(idx).put("status",st+1);
-                    prefs.edit().putString("orders",all.toString()).apply();
-                    notifyUser(o.optString("code").hashCode(),"طلبك اتحرك 📦","طلب "+o.optString("code")+" بقى: "+STATUS[st+1]);
-                    showOrders();}catch(Exception ignored){}});
+            if(st>=4){box.addView(tv(st==4?"الطلب ده اترفض من مادي ❌":"الطلب ده اتلغى 🚫",15,0xFFB91C1C,true));}
+            else if(isAdminDevice()&&st<3){Button adv=btn("✔ تأكيد تحديث الحالة: "+STATUS[st+1],PURPLE);
+                adv.setOnClickListener(v->confirmStatus(idx,st+1,()->showOrders()));
                 add(box,adv,-1,dp(48),4);}
+            else if(st<3){box.addView(tv("🔒 حالة الطلب بيأكدها مادي بس — هتتحدث هنا أول ما يأكدها",12,0xFF9A8BC4,false));}
             add(content,box,-1,-2,6);fadeIn(box,(a.length()-1-i)*90);}}
 
     // Mady admin mode: no PIN. First-claim lock to Mady's device only.
@@ -396,10 +401,19 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"اتثبت وضع مادي على الجهاز ده 👑",Toast.LENGTH_SHORT).show();showAdmin();})
             .setNegativeButton("إلغاء",null).show();
     }
+    void confirmStatus(int idx,int newSt,Runnable after){
+        JSONObject o=orders().optJSONObject(idx);String code=o!=null?o.optString("code"):"";
+        new AlertDialog.Builder(this).setTitle("تأكيد تحديث الحالة ✔")
+            .setMessage("طلب "+code+" هيبقى: "+STATUS[newSt]+"\nمتأكد يا مادي؟")
+            .setPositiveButton("أيوه، أكّد",(d,w)->{try{JSONArray all=orders();all.getJSONObject(idx).put("status",newSt);
+                prefs.edit().putString("orders",all.toString()).apply();
+                notifyUser(code.hashCode(),"طلبك اتحرك 📦","طلب "+code+" بقى: "+STATUS[newSt]);
+                Toast.makeText(this,"اتأكدت الحالة ✔",Toast.LENGTH_SHORT).show();after.run();}catch(Exception ignored){}})
+            .setNegativeButton("لأ، استنى",null).show();}
     void showAdmin(){content.removeAllViews();header();
         content.addView(tv("🔐 صندوق طلبات مادي",22,dark?Color.WHITE:INK,true));
         JSONArray a=orders();int revenue=0,pending=0;
-        for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o==null)continue;revenue+=o.optInt("total");if(o.optInt("status",0)<3)pending++;}
+        for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o==null)continue;if(o.optInt("status",0)<4)revenue+=o.optInt("total");if(o.optInt("status",0)<3)pending++;}
         LinearLayout stats=row();
         for(String t:new String[]{"📦 "+a.length()+" طلب","⏳ "+pending+" شغال","💵 "+revenue+" جنيه"}){
             TextView tv2=tv(t,13,Color.WHITE,true);tv2.setGravity(Gravity.CENTER);tv2.setBackground(grad(PURPLE,PINK,14));tv2.setPadding(dp(4),dp(10),dp(4),dp(10));
@@ -421,16 +435,21 @@ public class MainActivity extends Activity {
             LinearLayout box=col();box.setBackground(round(Color.WHITE,18));box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setElevation(dp(4));
             LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(tv("📦 "+o.optString("code")+" • "+o.optString("date"),15,INK,true),new LinearLayout.LayoutParams(0,-2,1));
-            TextView stb=tv(STATUS[st],11,Color.WHITE,true);stb.setBackground(round(st<3?PINK:GREEN,10));stb.setPadding(dp(8),dp(3),dp(8),dp(3));top.addView(stb);
+            TextView stb=tv(STATUS[Math.min(st,5)],11,Color.WHITE,true);stb.setBackground(round(st>=4?0xFFB91C1C:st<3?PINK:GREEN,10));stb.setPadding(dp(8),dp(3),dp(8),dp(3));top.addView(stb);
             box.addView(top);
             box.addView(tv(o.optString("summary"),14,0xFF5B4A8A,true));
             if(!o.optString("details").isEmpty())box.addView(tv(o.optString("details"),13,0xFF5B4A8A,false));
             box.addView(tv("💵 "+o.optInt("total")+" جنيه • عند الاستلام",15,PINK,true));
             LinearLayout acts=row();
-            if(st<3){Button adv=btn("▶ "+STATUS[st+1],PURPLE);adv.setTextSize(12);
-                adv.setOnClickListener(v->{try{JSONArray all=orders();all.getJSONObject(idx).put("status",st+1);
-                    prefs.edit().putString("orders",all.toString()).apply();showAdmin();}catch(Exception ignored){}});
-                acts.addView(adv,new LinearLayout.LayoutParams(0,dp(42),1));}
+            if(st<3){Button adv=btn(st==0?"✔ اقبل وابدأ":"▶ "+STATUS[st+1],GREEN);adv.setTextSize(12);
+                adv.setOnClickListener(v->confirmStatus(idx,st+1,()->showAdmin()));
+                acts.addView(adv,new LinearLayout.LayoutParams(0,dp(42),1));
+                Button rej=btn("❌ ارفض",0xFFB91C1C);rej.setTextSize(12);
+                rej.setOnClickListener(v->confirmStatus(idx,4,()->showAdmin()));
+                LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(0,dp(42),1);rlp.setMargins(dp(4),0,0,0);acts.addView(rej,rlp);
+                Button can=btn("🚫 إلغاء",0xFF6B7280);can.setTextSize(12);
+                can.setOnClickListener(v->confirmStatus(idx,5,()->showAdmin()));
+                LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(0,dp(42),1);clp.setMargins(dp(4),0,0,0);acts.addView(can,clp);}
             Button del=btn("🗑️ امسح",0xFFB91C1C);del.setTextSize(12);
             del.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("امسح الطلب؟").setMessage(o.optString("code"))
                 .setPositiveButton("امسح",(d,w)->{try{JSONArray all=orders();JSONArray keep=new JSONArray();
