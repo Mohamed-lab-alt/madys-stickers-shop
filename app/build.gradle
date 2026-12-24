@@ -6,8 +6,8 @@ android {
         applicationId 'com.mady.stickersshop'
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName '4.1.0'
+        versionCode 9
+        versionName '4.2.0'
     }
     buildTypes {
         release { minifyEnabled false }

@@ -17,7 +17,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final String REPO="Mohamed-lab-alt/madys-stickers-shop";
-    static final String VERSION="v4.1.0";
+    static final String VERSION="v4.2.0";
     static final int READY=15, CUSTOM=20;
     static final int PINK=0xFFFF2D78, PURPLE=0xFF7A4FD0, GOLD=0xFFFFC531, GREEN=0xFF25D366, TEAL=0xFF00C2A8, CORAL=0xFFFF6B4A;
     // theme (dark default, light toggle)
@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
     Map<Integer,Integer> cart=new LinkedHashMap<>();
     Set<Integer> favs=new HashSet<>();
     String query="", category="الكل", sort="الافتراضي", coupon="", screen="splash";
-    JSONObject detailObj=null; ScrollView scrollView=null; Bitmap heroBmp=null;
+    JSONObject detailObj=null; String chatCode=""; boolean chatAsAdmin=false; ScrollView scrollView=null; Bitmap heroBmp=null;
     static boolean cartNotified=false, updateChecked=false, permAsked=false;
     int tab=0, onboardPage=0;
     SharedPreferences prefs;
@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
         b.putString("screen",screen);b.putInt("onboardPage",onboardPage);
         b.putInt("detailId",detailObj!=null?detailObj.optInt("id"):0);}
     public void onBackPressed(){
-        if(screen.equals("detail")||screen.equals("admin")||tab!=0){tab=0;buildNav();showHome();scrollTop();}
+        if(screen.equals("chat")){if(chatAsAdmin)showAdmin();else{tab=4;buildNav();showOrders();}scrollTop();}
+        else if(screen.equals("detail")||screen.equals("admin")||tab!=0){tab=0;buildNav();showHome();scrollTop();}
         else super.onBackPressed();}
     void showSplash(){ LinearLayout s=col(); s.setGravity(Gravity.CENTER); s.setBackground(grad(0xFF2A1065,PINK,0));
         TextView logo=tv("⭐",84,Color.WHITE,false); logo.setGravity(Gravity.CENTER);
@@ -123,6 +124,7 @@ public class MainActivity extends Activity {
         root.addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(68)));
         setContentView(root); buildNav();
         if(screen.equals("detail")&&detailObj!=null)showDetail(detailObj);
+        else if(screen.equals("chat")&&!chatCode.isEmpty())showChat(chatCode,chatAsAdmin);
         else if(screen.equals("admin")&&isAdminDevice())showAdmin();
         else if(screen.equals("categories")||screen.equals("favorites")||screen.equals("cart")||screen.equals("orders")||screen.equals("custom"))route(tab);
         else showHome();
@@ -459,6 +461,8 @@ public class MainActivity extends Activity {
                 adv.setOnClickListener(v->confirmStatus(o.optString("code"),st+1,()->showOrders()));
                 add(box,adv,-1,dp(48),4);}
             else if(st<3){box.addView(tv("🔒 حالة الطلب بيأكدها مادي بس — هتتحدث هنا أول ما يأكدها",12,0xFF9A8BC4,false));}
+            Button chatB=btn("💬 محادثة الطلب"+lastMsgPreview(o),TEAL);chatB.setTextSize(13);
+            chatB.setOnClickListener(v->showChat(o.optString("code"),false));add(box,chatB,-1,dp(46),4);
             add(content,box,-1,-2,6);fadeIn(box,Math.min((a.length()-1-i)*90,450));}}
 
     // Mady admin mode: no PIN. First-claim lock to Mady's device only.
@@ -511,6 +515,17 @@ public class MainActivity extends Activity {
             if(t<=0||t>100000){Toast.makeText(this,"اكتب إجمالي صحيح بالجنيه",Toast.LENGTH_SHORT).show();tot.requestFocus();return;}
             saveOrder("طلب واتساب — "+cust.getText().toString().trim(),t,det.getText().toString().trim());showAdmin();});
         add(addBox,addB,-1,dp(48),3);add(content,addBox,-1,-2,4);
+        LinearLayout sbBox=col();sbBox.setBackground(round(Color.WHITE,18));sbBox.setPadding(dp(12),dp(10),dp(12),dp(10));sbBox.setElevation(dp(3));
+        sbBox.addView(tv("☁️ مزامنة المحادثات (Supabase)",15,INK,true));
+        sbBox.addView(tv(prefs.getString("sb_url","").isEmpty()?"مش مربوط — المحادثة محلية على الجهاز":"مربوط ✅ الرسائل هتتزامن",12,0xFF8A7BB8,false));
+        EditText sbU=field("Supabase URL");sbU.setText(prefs.getString("sb_url",""));sbU.setTextSize(12);
+        EditText sbK=field("Anon key");sbK.setText(prefs.getString("sb_key",""));sbK.setTextSize(12);
+        add(sbBox,sbU,-1,-2,3);add(sbBox,sbK,-1,-2,3);
+        Button sbSave=btn("احفظ الربط 💾",PURPLE);sbSave.setOnClickListener(v->{String u=sbU.getText().toString().trim();
+            if(!u.isEmpty()&&!u.startsWith("https://")){Toast.makeText(this,"الرابط لازم يبدأ بـ https://",Toast.LENGTH_SHORT).show();return;}
+            prefs.edit().putString("sb_url",u).putString("sb_key",sbK.getText().toString().trim()).apply();
+            Toast.makeText(this,"اتحفظ الربط ✔",Toast.LENGTH_SHORT).show();showAdmin();});
+        add(sbBox,sbSave,-1,dp(44),3);add(content,sbBox,-1,-2,4);
         if(a.length()==0)content.addView(tv("الصندوق فاضي لسه 📭 أول طلب هيظهر هنا",15,MUT,false));
         for(int i=a.length()-1;i>=0;i--){final int idx=i;JSONObject o=a.optJSONObject(i);if(o==null)continue;int st=o.optInt("status",0);
             LinearLayout box=col();box.setBackground(round(Color.WHITE,18));box.setPadding(dp(12),dp(10),dp(12),dp(10));box.setElevation(dp(4));
@@ -538,10 +553,98 @@ public class MainActivity extends Activity {
                     prefs.edit().putString("orders",keep.toString()).apply();showAdmin();}catch(Exception ignored){}})
                 .setNegativeButton("لأ",null).show());
             LinearLayout.LayoutParams dl2=new LinearLayout.LayoutParams(0,dp(42),1);dl2.setMargins(dp(4),0,0,0);acts.addView(del,dl2);
-            box.addView(acts);add(content,box,-1,-2,4);fadeIn(box,Math.min((a.length()-1-i)*70,450));}
+            box.addView(acts);
+            Button chatA=btn("💬 محادثة العميل"+lastMsgPreview(o),TEAL);chatA.setTextSize(13);
+            chatA.setOnClickListener(v->showChat(o.optString("code"),true));add(box,chatA,-1,dp(44),4);add(content,box,-1,-2,4);fadeIn(box,Math.min((a.length()-1-i)*70,450));}
         Button lock=btn("🏠 ارجع للمتجر",CHIP);if(!dark)lock.setTextColor(INK);
         lock.setOnClickListener(v->{tab=0;buildNav();showHome();scrollTop();});
         add(content,lock,-1,dp(48),4); }
+
+    // ===== in-app order chat (local + Supabase-ready messages table) =====
+    String lastMsgPreview(JSONObject o){JSONArray m=o.optJSONArray("messages");if(m==null||m.length()==0)return "";
+        String t=m.optJSONObject(m.length()-1).optString("text");if(t.length()>28)t=t.substring(0,28)+"…";
+        return " • "+m.length()+" رسالة: "+t;}
+    JSONObject findOrder(JSONArray a,String code){for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);
+        if(o!=null&&code.equals(o.optString("code")))return o;}return null;}
+    void addMessage(String code,String from,String text,long ts){
+        try{JSONArray a=orders();JSONObject o=findOrder(a,code);if(o==null)return;
+            JSONArray m=o.optJSONArray("messages");if(m==null){m=new JSONArray();o.put("messages",m);}
+            for(int i=0;i<m.length();i++){JSONObject x=m.optJSONObject(i);
+                if(x!=null&&x.optLong("ts")==ts&&x.optString("text").equals(text)&&x.optString("from").equals(from))return;}
+            JSONObject msg=new JSONObject();msg.put("from",from);msg.put("text",text);msg.put("ts",ts);m.put(msg);
+            // keep sorted by ts
+            List<JSONObject> l=new ArrayList<>();for(int i=0;i<m.length();i++)l.add(m.optJSONObject(i));
+            Collections.sort(l,(x,y)->Long.compare(x.optLong("ts"),y.optLong("ts")));
+            JSONArray sorted=new JSONArray();for(JSONObject x:l)sorted.put(x);o.put("messages",sorted);
+            prefs.edit().putString("orders",a.toString()).apply();}catch(Exception ignored){}}
+    String sbUrl(){return prefs.getString("sb_url","").trim().replaceAll("/+$","").replaceAll("/rest/v1$","");}
+    HttpURLConnection sbConn(String path,String method)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(sbUrl()+path).openConnection();
+        c.setConnectTimeout(10000);c.setReadTimeout(10000);c.setRequestMethod(method);
+        c.setRequestProperty("apikey",prefs.getString("sb_key",""));
+        c.setRequestProperty("Authorization","Bearer "+prefs.getString("sb_key",""));return c;}
+    void pushMessage(String code,String from,String text,long ts){if(sbUrl().isEmpty())return;
+        new Thread(()->{try{HttpURLConnection c=sbConn("/rest/v1/messages","POST");c.setDoOutput(true);
+            c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Prefer","return=minimal");
+            JSONObject b=new JSONObject();b.put("order_code",code);b.put("sender",from);b.put("text",text);b.put("ts",ts);
+            OutputStream os=c.getOutputStream();os.write(b.toString().getBytes("UTF-8"));os.close();
+            c.getResponseCode();c.disconnect();}catch(Exception ignored){}}).start();}
+    void pullMessages(String code){if(sbUrl().isEmpty())return;
+        new Thread(()->{try{HttpURLConnection c=sbConn("/rest/v1/messages?order_code=eq."+URLEncoder.encode(code,"UTF-8")+"&order=ts.asc","GET");
+            int rc=c.getResponseCode();if(rc<200||rc>=300)return;
+            BufferedReader br=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"));
+            StringBuilder sb=new StringBuilder();String l;while((l=br.readLine())!=null)sb.append(l);br.close();
+            JSONArray remote=new JSONArray(sb.toString());boolean changed=false;
+            JSONArray before=orders();JSONObject bo=findOrder(before,code);
+            int beforeN=bo!=null&&bo.optJSONArray("messages")!=null?bo.optJSONArray("messages").length():0;
+            for(int i=0;i<remote.length();i++){JSONObject r=remote.optJSONObject(i);if(r==null)continue;
+                addMessage(code,r.optString("sender","customer"),r.optString("text"),r.optLong("ts",System.currentTimeMillis()));}
+            JSONArray after=orders();JSONObject ao=findOrder(after,code);
+            int afterN=ao!=null&&ao.optJSONArray("messages")!=null?ao.optJSONArray("messages").length():0;
+            if(afterN>beforeN)runOnUiThread(()->{if(screen.equals("chat")&&chatCode.equals(code))showChat(code,chatAsAdmin);});
+        }catch(Exception ignored){}}).start();}
+    void showChat(String code,boolean asAdmin){screen="chat";chatCode=code;chatAsAdmin=asAdmin;content.removeAllViews();header();
+        JSONArray a=orders();JSONObject o=findOrder(a,code);
+        LinearLayout head=col();head.setBackground(grad(PURPLE,PINK,22));head.setPadding(dp(16),dp(13),dp(16),dp(13));
+        head.addView(tv("💬 محادثة طلب "+code,19,Color.WHITE,true));
+        head.addView(tv(o!=null?o.optString("summary")+" • "+o.optInt("total")+" جنيه":"",13,0xFFFFE3EF,false));
+        head.addView(tv(sbUrl().isEmpty()?"المحادثة محفوظة على الجهاز ده — فعّل ربط Supabase للمزامنة بين الأجهزة":"مزامنة أونلاين شغالة ☁️",11,0xFFFFE3EF,false));
+        add(content,head,-1,-2,4);
+        JSONArray m=o!=null?o.optJSONArray("messages"):null;
+        if(m==null||m.length()==0){TextView e=tv(asAdmin?"لسه مفيش رسائل. ابعت أول رد للعميل 👇":"لسه مفيش رسائل. اسأل مادي عن طلبك هنا 👇",15,MUT,false);
+            e.setGravity(Gravity.CENTER);e.setPadding(dp(8),dp(22),dp(8),dp(22));content.addView(e);}
+        else for(int i=0;i<m.length();i++){JSONObject msg=m.optJSONObject(i);if(msg==null)continue;
+            boolean mine=msg.optString("from").equals(asAdmin?"mady":"customer");
+            LinearLayout wrap=row();wrap.setGravity(mine?Gravity.START:Gravity.END);
+            LinearLayout bubble=col();bubble.setBackground(mine?grad(PINK,PURPLE,18):round(Color.WHITE,18));
+            bubble.setPadding(dp(13),dp(9),dp(13),dp(9));bubble.setElevation(dp(2));
+            bubble.addView(tv(msg.optString("from").equals("mady")?"👑 مادي":"🙋 العميل",10,mine?0xFFFFE3EF:0xFF9A8BC4,true));
+            TextView body=tv(msg.optString("text"),15,mine?Color.WHITE:INK,false);body.setTextIsSelectable(true);bubble.addView(body);
+            bubble.addView(tv(new SimpleDateFormat("dd/MM HH:mm",Locale.US).format(new Date(msg.optLong("ts"))),10,mine?0xFFFFE3EF:0xFF9A8BC4,false));
+            LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-2,-2);bl.setMargins(dp(6),dp(4),dp(6),dp(4));
+            wrap.addView(bubble,bl);content.addView(wrap);fadeIn(wrap,Math.min(i*50,350));}
+        if(asAdmin){LinearLayout quick=row();
+            for(String q:new String[]{"طلبك بيتحضر 🎨","جاهز للاستلام ✅","تمام، استلمت طلبك 📥"}){
+                Button qb=btn(q,CHIP);if(!dark)qb.setTextColor(INK);qb.setTextSize(11);
+                qb.setOnClickListener(v->sendChat(code,true,q));quick.addView(qb,new LinearLayout.LayoutParams(0,dp(42),1));}
+            add(content,quick,-1,-2,4);}
+        LinearLayout composer=row();composer.setGravity(Gravity.CENTER_VERTICAL);
+        EditText input=field(asAdmin?"رد على العميل…":"اكتب رسالتك لمادي…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        composer.addView(input,new LinearLayout.LayoutParams(0,-2,1));
+        Button send=btn("ابعت ➤",GREEN);send.setOnClickListener(v->{String t=input.getText().toString().trim();
+            if(t.isEmpty()){Toast.makeText(this,"اكتب رسالة الأول",Toast.LENGTH_SHORT).show();return;}
+            if(t.length()>1000)t=t.substring(0,1000);sendChat(code,asAdmin,t);});
+        LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(dp(84),dp(52));sl.setMargins(dp(6),0,0,0);composer.addView(send,sl);
+        add(content,composer,-1,-2,4);
+        Button back=btn(asAdmin?"↩ ارجع لصندوق الطلبات":"↩ ارجع لطلباتي",CHIP);if(!dark)back.setTextColor(INK);
+        back.setOnClickListener(v->{if(asAdmin)showAdmin();else{tab=4;buildNav();showOrders();}scrollTop();});
+        add(content,back,-1,dp(46),4);
+        if(scrollView!=null)scrollView.post(()->scrollView.fullScroll(View.FOCUS_DOWN));
+        pullMessages(code);}
+    void sendChat(String code,boolean asAdmin,String text){long ts=System.currentTimeMillis();
+        String from=asAdmin?"mady":"customer";addMessage(code,from,text,ts);pushMessage(code,from,text,ts);
+        notifyUser((code+"chat").hashCode(),"💬 رسالة في طلب "+code,text);
+        showChat(code,asAdmin);}
     void showCustom(){screen="custom";content.removeAllViews();header();
         LinearLayout hero=col();hero.setBackground(grad(PURPLE,PINK,24));hero.setPadding(dp(18),dp(16),dp(18),dp(16));
         hero.addView(tv("🎨 صمم ستيكرك الخاص",23,Color.WHITE,true));
