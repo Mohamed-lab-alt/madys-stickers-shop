@@ -1,0 +1,17 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.mady.stickersshop'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.mady.stickersshop'
+        minSdk 26
+        targetSdk 34
+        versionCode 3
+        versionName '3.0.0'
+    }
+    buildTypes {
+        release { minifyEnabled false }
+        debug { }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17; encoding 'UTF-8' }
+}

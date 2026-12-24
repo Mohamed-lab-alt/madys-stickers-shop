@@ -1,0 +1,453 @@
+package com.mady.stickersshop;
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.view.animation.*;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class MainActivity extends Activity {
+    static final String REPO="Mohamed-lab-alt/madys-stickers-shop";
+    static final String VERSION="v3.0.0";
+    static final int READY=15, CUSTOM=20;
+    static final int PINK=0xFFFF2D78, PURPLE=0xFF7A4FD0, GOLD=0xFFFFC531, GREEN=0xFF25D366;
+    // theme (dark default, light toggle)
+    boolean dark=true;
+    int BG,CARD,INK,MUT,SURF,CHIP;
+    void applyTheme(){ if(dark){BG=0xFF120A24;CARD=0xFFFFFFFF;INK=0xFF241547;MUT=0xFFCFC3F5;SURF=0xFF1E123F;CHIP=0xFF33205F;}
+        else{BG=0xFFF6F1FF;CARD=0xFFFFFFFF;INK=0xFF241547;MUT=0xFF6B5B9E;SURF=0xFFFFFFFF;CHIP=0xFFE7DEFF;} }
+    LinearLayout content, bottomNav, root;
+    JSONArray items=new JSONArray();
+    Map<Integer,Integer> cart=new LinkedHashMap<>();
+    Set<Integer> favs=new HashSet<>();
+    String query="", category="الكل", sort="الأحدث", coupon="";
+    int tab=0, onboardPage=0;
+    SharedPreferences prefs;
+    Map<Integer,Bitmap> bmpCache=new HashMap<>();
+
+    int dp(int v){return (int)(v*getResources().getDisplayMetrics().density);}
+    GradientDrawable round(int c,int r){GradientDrawable g=new GradientDrawable();g.setColor(c);g.setCornerRadius(dp(r));return g;}
+    GradientDrawable grad(int a,int b,int r){GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});g.setCornerRadius(dp(r));return g;}
+    TextView tv(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);t.setLineSpacing(0,1.15f);return t;}
+    Button btn(String s,int bg){Button b=new Button(this);b.setText(s);b.setTextColor(Color.WHITE);b.setBackground(round(bg,16));b.setAllCaps(false);b.setTextSize(15);b.setTypeface(Typeface.DEFAULT_BOLD);pressFx(b);return b;}
+    LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    LinearLayout row(){LinearLayout l=new LinearLayout(this);return l;}
+    void add(View parent,View v,int w,int h,int m){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(w,h);lp.setMargins(dp(m),dp(m),dp(m),dp(m));((LinearLayout)parent).addView(v,lp);}
+    // animations
+    void pressFx(View v){v.setOnTouchListener((view,ev)->{ if(ev.getAction()==MotionEvent.ACTION_DOWN)view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start();
+        else if(ev.getAction()==MotionEvent.ACTION_UP||ev.getAction()==MotionEvent.ACTION_CANCEL)view.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(new OvershootInterpolator(2f)).start();
+        return false;});}
+    void fadeIn(View v,int delay){v.setAlpha(0f);v.setTranslationY(dp(24));
+        v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(380).setInterpolator(new DecelerateInterpolator()).start();}
+    void pop(View v){v.animate().scaleX(1.35f).scaleY(1.35f).setDuration(120).withEndAction(()->
+        v.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(new OvershootInterpolator(3f)).start()).start();}
+
+    protected void onCreate(Bundle b){super.onCreate(b);
+        prefs=getSharedPreferences("shop",MODE_PRIVATE);
+        dark=prefs.getBoolean("dark",true); applyTheme();
+        loadState(); loadCatalog(); setupNotifications();
+        getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        showSplash();
+    }
+    void showSplash(){ LinearLayout s=col(); s.setGravity(Gravity.CENTER); s.setBackground(grad(0xFF2A1065,PINK,0));
+        TextView logo=tv("⭐",84,Color.WHITE,false); logo.setGravity(Gravity.CENTER);
+        TextView name=tv("Mady's stickers SL",30,Color.WHITE,true); name.setGravity(Gravity.CENTER);
+        TextView sub=tv("ستيكراتك المفضلة • 4 سم",16,0xFFFFE3EF,false); sub.setGravity(Gravity.CENTER);
+        ProgressBar pb=new ProgressBar(this); pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        s.addView(logo); s.addView(name); s.addView(sub);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(46),dp(46)); lp.setMargins(0,dp(26),0,0); lp.gravity=Gravity.CENTER; s.addView(pb,lp);
+        setContentView(s);
+        logo.setScaleX(0f); logo.setScaleY(0f);
+        logo.animate().scaleX(1f).scaleY(1f).rotation(360f).setDuration(750).setInterpolator(new OvershootInterpolator(1.6f)).start();
+        fadeIn(name,250); fadeIn(sub,420);
+        new Handler(Looper.getMainLooper()).postDelayed(()->{
+            if(!prefs.getBoolean("onboarded",false)) showOnboarding(); else buildMain();
+        },1500);
+    }
+    void showOnboarding(){ String[][] pages={
+        {"🛍️","أهلًا بيك في Mady's stickers SL","23 تصميم جاهز بـ15 جنيه، مقاس 4 سم، واستلام قريب منك."},
+        {"🎨","صمم ستيكرك الخاص","أي شخصية أو صورة أو اسم — طلب خاص بـ20 جنيه بس."},
+        {"💬","اطلب واتساب وتتبع طلبك","أكد الطلب من التطبيق، وتابع حالته خطوة بخطوة لحد الاستلام."}};
+        String[] p=pages[onboardPage];
+        LinearLayout s=col(); s.setBackgroundColor(BG); s.setPadding(dp(26),dp(40),dp(26),dp(26)); s.setGravity(Gravity.CENTER);
+        TextView icon=tv(p[0],92,Color.WHITE,false); icon.setGravity(Gravity.CENTER);
+        TextView title=tv(p[1],25,dark?Color.WHITE:INK,true); title.setGravity(Gravity.CENTER);
+        TextView body=tv(p[2],16,MUT,false); body.setGravity(Gravity.CENTER);
+        LinearLayout dots=row(); dots.setGravity(Gravity.CENTER);
+        for(int i=0;i<pages.length;i++){TextView d=tv(i==onboardPage?"●":"○",18,i==onboardPage?PINK:MUT,true);dots.addView(d);}
+        Button next=btn(onboardPage==pages.length-1?"يلا نبدأ 🚀":"التالي ›",PINK);
+        next.setOnClickListener(v->{ if(onboardPage<pages.length-1){onboardPage++;showOnboarding();}
+            else{prefs.edit().putBoolean("onboarded",true).apply();buildMain();} });
+        Button skip=btn("تخطي",CHIP); if(!dark)skip.setTextColor(INK);
+        skip.setOnClickListener(v->{prefs.edit().putBoolean("onboarded",true).apply();buildMain();});
+        s.addView(icon); s.addView(title); s.addView(body);
+        LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(-2,-2); dl.setMargins(0,dp(22),0,dp(10)); dl.gravity=Gravity.CENTER; s.addView(dots,dl);
+        add(s,next,-1,dp(56),4); add(s,skip,-1,dp(48),4);
+        setContentView(s); fadeIn(icon,0); fadeIn(title,120); fadeIn(body,220);
+        icon.animate().translationY(-dp(10)).setDuration(650).setInterpolator(new AccelerateDecelerateInterpolator())
+            .withEndAction(()->icon.animate().translationY(0).setDuration(650).start()).start();
+    }
+    void buildMain(){ root=col(); root.setBackgroundColor(BG);
+        ScrollView sv=new ScrollView(this); content=col(); content.setPadding(dp(14),dp(10),dp(14),dp(18));
+        sv.addView(content); root.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
+        bottomNav=row(); bottomNav.setBackgroundColor(SURF); bottomNav.setPadding(dp(4),dp(6),dp(4),dp(8)); bottomNav.setElevation(dp(10));
+        root.addView(bottomNav,new LinearLayout.LayoutParams(-1,dp(70)));
+        setContentView(root); buildNav(); showHome(); checkUpdate();
+        if(cartCount()>0) notifyUser(7,"سلتك مستنياك 🛒","عندك "+cartCount()+" ستيكر في السلة = "+cartTotal()+" جنيه. أكمل الطلب واتساب!");
+    }
+    // notifications
+    void setupNotifications(){ NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+        if(Build.VERSION.SDK_INT>=26){ NotificationChannel ch=new NotificationChannel("shop","Mady's stickers SL",NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setDescription("طلبات وعروض الستيكرات"); nm.createNotificationChannel(ch); }
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},1);
+    }
+    void notifyUser(int id,String title,String body){ try{
+        Intent open=new Intent(this,MainActivity.class); open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi=PendingIntent.getActivity(this,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder nb=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"shop"):new Notification.Builder(this);
+        nb.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body)
+          .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true);
+        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(id,nb.build());
+    }catch(Exception ignored){} }
+    void loadState(){try{JSONObject o=new JSONObject(prefs.getString("cart","{}"));Iterator<String> k=o.keys();while(k.hasNext()){String s=k.next();cart.put(Integer.parseInt(s),o.getInt(s));}}catch(Exception ignored){}
+        for(String s:prefs.getString("favs","").split(","))try{if(!s.isEmpty())favs.add(Integer.parseInt(s));}catch(Exception ignored){}
+        coupon=prefs.getString("coupon","");}
+    void saveState(){try{JSONObject o=new JSONObject();for(Map.Entry<Integer,Integer> e:cart.entrySet())o.put(""+e.getKey(),e.getValue());
+        StringBuilder f=new StringBuilder();for(int i:favs)f.append(i).append(",");
+        prefs.edit().putString("cart",o.toString()).putString("favs",f.toString()).putString("coupon",coupon).apply();}catch(Exception ignored){} buildNav();}
+    int cartCount(){int n=0;for(int v:cart.values())n+=v;return n;}
+    int discountPct(){ if(coupon.equals("MADY10"))return 10; if(coupon.equals("SL20"))return 20; if(coupon.equals("FIRST5"))return 5; return 0; }
+    int cartSubtotal(){return cartCount()*READY;}
+    int cartTotal(){return cartSubtotal()-(cartSubtotal()*discountPct()/100);}
+
+    void buildNav(){if(bottomNav==null)return;bottomNav.removeAllViews();
+        String[] icons={"🏠","🧭","❤️","🛒","📦","✨"};String[] names={"الرئيسية","تصنيفات","المفضلة","السلة","طلباتي","خاص"};
+        for(int i=0;i<6;i++){final int idx=i;LinearLayout cell=col();cell.setGravity(Gravity.CENTER);pressFx(cell);
+            String label=icons[i]+"\n"+names[i]+(i==3&&cartCount()>0?" ("+cartCount()+")":"");
+            TextView t=tv(label,11,tab==i?GOLD:(dark?MUT:INK),tab==i);t.setGravity(Gravity.CENTER);cell.addView(t);
+            if(tab==i)cell.setBackground(round(CHIP,14));
+            cell.setOnClickListener(v->{tab=idx;buildNav();route(idx);});
+            bottomNav.addView(cell,new LinearLayout.LayoutParams(0,-1,1));}
+    }
+    void route(int idx){ if(idx==0)showHome();else if(idx==1)showCategories();else if(idx==2)showFavorites();
+        else if(idx==3)showCart();else if(idx==4)showOrders();else showCustom(); }
+    void loadCatalog(){try{items=new JSONObject(readAsset("catalog.json")).getJSONArray("items");}catch(Exception ignored){}
+        new Thread(()->{try{JSONArray a=new JSONObject(http("https://raw.githubusercontent.com/"+REPO+"/main/catalog.json")).getJSONArray("items");
+            if(a.length()>0)runOnUiThread(()->{items=a;if(tab==0&&content!=null)showHome();});}catch(Exception ignored){}}).start();}
+    String readAsset(String n)throws Exception{ByteArrayOutputStream o=new ByteArrayOutputStream();InputStream i=getAssets().open(n);byte[] buf=new byte[8192];int r;while((r=i.read(buf))>0)o.write(buf,0,r);return o.toString("UTF-8");}
+    String http(String u)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(u).openConnection();c.setConnectTimeout(6000);c.setReadTimeout(6000);c.setRequestProperty("User-Agent","MadysStickersSL");ByteArrayOutputStream o=new ByteArrayOutputStream();InputStream i=c.getInputStream();byte[] buf=new byte[8192];int r;while((r=i.read(buf))>0)o.write(buf,0,r);return o.toString("UTF-8");}
+    Bitmap bitmap(JSONObject o){try{int id=o.getInt("id");if(bmpCache.containsKey(id))return bmpCache.get(id);
+        String p=o.getString("img");if(p.endsWith(".jpg"))p=p.replace(".jpg",".b64");
+        byte[] raw=android.util.Base64.decode(readAsset(p),android.util.Base64.DEFAULT);
+        Bitmap bm=BitmapFactory.decodeByteArray(raw,0,raw.length);bmpCache.put(id,bm);return bm;}catch(Exception e){return null;}}
+    String catOf(int id){if(id<=6)return "الأكثر طلبًا";if(id<=12)return "أنمي";if(id<=18)return "كيوت";return "مميز ⭐";}
+    List<JSONObject> filtered(){List<JSONObject> out=new ArrayList<>();
+        for(int i=0;i<items.length();i++){try{JSONObject o=items.getJSONObject(i);
+            if(!category.equals("الكل")&&!catOf(o.getInt("id")).equals(category))continue;
+            if(!query.isEmpty()&&!(o.getString("name")+" "+o.getInt("id")+" "+catOf(o.getInt("id"))).contains(query))continue;
+            out.add(o);}catch(Exception ignored){}}
+        if(sort.equals("الأقدم"))Collections.reverse(out);
+        if(sort.equals("المفضلة أولًا"))out.sort((a,b)->Boolean.compare(favs.contains(b.optInt("id")),favs.contains(a.optInt("id"))));
+        return out;}
+    // reviews (local, placeholder seeds clearly labelled)
+    JSONArray reviewsFor(int id){ try{return new JSONArray(prefs.getString("reviews_"+id,"[]"));}catch(Exception e){return new JSONArray();} }
+    float ratingFor(int id){ JSONArray r=reviewsFor(id); if(r.length()==0)return 4.5f+(id%5)*0.1f;
+        float s=0;for(int i=0;i<r.length();i++)s+=r.optJSONObject(i).optInt("stars",5);return s/r.length(); }
+    String stars(float r){int f=Math.round(r);StringBuilder s=new StringBuilder();for(int i=0;i<5;i++)s.append(i<f?"★":"☆");return s.toString();}
+
+    void header(){LinearLayout h=row();h.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titles=col();titles.addView(tv("Mady's stickers SL ⭐",23,dark?Color.WHITE:INK,true));
+        titles.addView(tv("ستيكراتك المفضلة • 4 سم • استلام قريب",12,MUT,false));
+        h.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
+        Button theme=btn(dark?"☀️":"🌙",CHIP); if(!dark)theme.setTextColor(INK);
+        theme.setOnClickListener(v->{dark=!dark;prefs.edit().putBoolean("dark",dark).apply();applyTheme();buildMain();route(tab);});
+        h.addView(theme,new LinearLayout.LayoutParams(dp(52),dp(48)));
+        Button cartB=btn("🛒 "+cartCount(),PINK);cartB.setOnClickListener(v->{tab=3;buildNav();showCart();});
+        LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(dp(72),dp(48));cl.setMargins(dp(6),0,0,0);h.addView(cartB,cl);
+        content.addView(h);
+        EditText search=new EditText(this);search.setHint("🔍 دور على ستيكر أو رقم أو تصنيف…");search.setText(query);
+        search.setTextColor(INK);search.setHintTextColor(0xFF8A7BB8);search.setBackground(round(Color.WHITE,18));search.setPadding(dp(16),dp(12),dp(16),dp(12));search.setSingleLine(true);
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}public void afterTextChanged(Editable s){query=s.toString().trim();renderGridOnly();}});
+        add(content,search,-1,dp(52),6);
+    }
+    LinearLayout gridHolder;
+    void hero(){LinearLayout hero=col();hero.setBackground(grad(0xFF5B21B6,PINK,24));hero.setPadding(dp(18),dp(16),dp(18),dp(16));
+        hero.addView(tv("✨ كوليكشن الستيكرات وصل",22,Color.WHITE,true));
+        hero.addView(tv("جاهز بـ15 جنيه • طلب خاص بـ20 جنيه • كوبون MADY10 = خصم 10%",14,Color.WHITE,false));
+        Button b=btn("اطلب تصميمك الخاص 🎨",0xFF241547);b.setOnClickListener(v->{tab=5;buildNav();showCustom();});
+        add(hero,b,-1,dp(48),4);add(content,hero,-1,-2,6);fadeIn(hero,60);}
+    void chips(){HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout r=row();String[] cats={"الكل","الأكثر طلبًا","أنمي","كيوت","مميز ⭐"};
+        for(String c:cats){Button b=btn(c,category.equals(c)?PINK:CHIP);if(!dark&&!category.equals(c))b.setTextColor(INK);
+            b.setOnClickListener(v->{category=c;showHome();});
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(44));lp.setMargins(dp(4),dp(4),dp(4),dp(4));r.addView(b,lp);}
+        hs.addView(r);content.addView(hs);
+        LinearLayout sr=row();sr.setGravity(Gravity.CENTER_VERTICAL);
+        sr.addView(tv("الترتيب:",14,MUT,true),new LinearLayout.LayoutParams(-2,-2));
+        for(String s:new String[]{"الأحدث","الأقدم","المفضلة أولًا"}){Button b=btn(s,sort.equals(s)?PURPLE:CHIP);b.setTextSize(13);
+            if(!dark&&!sort.equals(s))b.setTextColor(INK);
+            b.setOnClickListener(v->{sort=s;showHome();});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(40));lp.setMargins(dp(3),dp(3),dp(3),dp(3));sr.addView(b,lp);}
+        content.addView(sr);}
+    void showHome(){tab=0;content.removeAllViews();header();hero();
+        LinearLayout perks=row();
+        for(String p:new String[]{"💵 15 جنيه","📏 4 سم","🤝 استلام قريب","🎟️ MADY10"}){TextView t=tv(p,12,dark?Color.WHITE:INK,true);t.setGravity(Gravity.CENTER);t.setBackground(round(CHIP,14));t.setPadding(dp(4),dp(10),dp(4),dp(10));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));perks.addView(t,lp);}
+        content.addView(perks);chips();
+        content.addView(tv("تسوق الستيكرات 🛍️",20,dark?Color.WHITE:INK,true));
+        gridHolder=col();content.addView(gridHolder);renderGridOnly();
+        if(cartCount()>0){Button sticky=btn("🛒 أكمل الطلب • "+cartCount()+" ستيكر = "+cartTotal()+" جنيه",PINK);
+            sticky.setOnClickListener(v->{tab=3;buildNav();showCart();});add(content,sticky,-1,dp(56),6);fadeIn(sticky,200);}}
+    void renderGridOnly(){if(gridHolder==null)return;gridHolder.removeAllViews();List<JSONObject> list=filtered();
+        if(list.isEmpty()){gridHolder.addView(tv("مفيش نتائج لبحثك 😢 جرّب كلمة تانية",16,MUT,false));return;}
+        int delay=0;
+        for(int i=0;i<list.size();i+=2){LinearLayout r=row();
+            for(int j=i;j<Math.min(i+2,list.size());j++){View c=card(list.get(j));r.addView(c,new LinearLayout.LayoutParams(0,-2,1));fadeIn(c,Math.min(delay,420));delay+=55;}
+            if(list.size()%2==1&&i==list.size()-1)r.addView(new Space(this),new LinearLayout.LayoutParams(0,-2,1));
+            gridHolder.addView(r);}}
+    View card(JSONObject o){int id=o.optInt("id");
+        LinearLayout card=col();card.setBackground(round(CARD,20));card.setPadding(dp(10),dp(10),dp(10),dp(10));card.setElevation(dp(5));pressFx(card);
+        LinearLayout.LayoutParams outer=new LinearLayout.LayoutParams(0,-2,1);outer.setMargins(dp(5),dp(5),dp(5),dp(5));card.setLayoutParams(outer);
+        FrameLayout frame=new FrameLayout(this);
+        ImageView iv=new ImageView(this);iv.setScaleType(ImageView.ScaleType.FIT_CENTER);iv.setBackground(round(0xFFF3EFFF,16));
+        Bitmap bm=bitmap(o);if(bm!=null)iv.setImageBitmap(bm);
+        frame.addView(iv,new FrameLayout.LayoutParams(-1,dp(150)));
+        TextView badge=tv(id<=6?"🔥 الأكثر طلبًا":"جديد ✨",11,Color.WHITE,true);badge.setBackground(round(PINK,10));badge.setPadding(dp(8),dp(3),dp(8),dp(3));
+        FrameLayout.LayoutParams bl=new FrameLayout.LayoutParams(-2,-2);bl.gravity=Gravity.TOP|Gravity.START;bl.setMargins(dp(6),dp(6),dp(6),dp(6));frame.addView(badge,bl);
+        Button heart=btn(favs.contains(id)?"❤️":"🤍",0xFFFFFFFF);heart.setTextColor(PINK);
+        FrameLayout.LayoutParams hl=new FrameLayout.LayoutParams(dp(44),dp(44));hl.gravity=Gravity.TOP|Gravity.END;frame.addView(heart,hl);
+        heart.setOnClickListener(v->{pop(heart);if(favs.contains(id))favs.remove(id);else favs.add(id);saveState();
+            new Handler(Looper.getMainLooper()).postDelayed(()->{if(tab==2)showFavorites();else if(tab==0)showHome();},220);});
+        card.addView(frame);
+        card.addView(tv(o.optString("name","ستيكر "+id),16,INK,true));
+        card.addView(tv(catOf(id)+" • 4 سم • جاهز",12,0xFF7A6AA8,false));
+        card.addView(tv(stars(ratingFor(id))+" "+String.format(Locale.US,"%.1f",ratingFor(id)),12,0xFFF59E0B,true));
+        LinearLayout pr=row();pr.setGravity(Gravity.CENTER_VERTICAL);
+        pr.addView(tv(READY+" جنيه",18,PINK,true),new LinearLayout.LayoutParams(0,-2,1));
+        pr.addView(tv("خاص "+CUSTOM,11,0xFF9A8BC4,false));card.addView(pr);
+        Button addB=btn("ضيف للسلة 🛒",PINK);
+        addB.setOnClickListener(v->{pop(addB);cart.put(id,cart.getOrDefault(id,0)+1);saveState();Toast.makeText(this,"اتضاف للسلة ✅",Toast.LENGTH_SHORT).show();
+            new Handler(Looper.getMainLooper()).postDelayed(this::showHome,240);});
+        add(card,addB,-1,dp(46),2);
+        card.setOnClickListener(v->showDetail(o));
+        return card;}
+
+    // pinch-zoom image
+    class ZoomView extends ImageView { float scale=1f,lastX,lastY,tx=0,ty=0; ScaleGestureDetector sgd;
+        ZoomView(Context c){super(c); sgd=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            public boolean onScale(ScaleGestureDetector d){scale=Math.max(1f,Math.min(5f,scale*d.getScaleFactor()));apply();return true;}});}
+        void apply(){setScaleX(scale);setScaleY(scale);setTranslationX(tx);setTranslationY(ty);}
+        public boolean onTouchEvent(MotionEvent e){ sgd.onTouchEvent(e);
+            if(e.getPointerCount()==1){ if(e.getAction()==MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();}
+                else if(e.getAction()==MotionEvent.ACTION_MOVE&&scale>1f){tx+=e.getX()-lastX;ty+=e.getY()-lastY;lastX=e.getX();lastY=e.getY();apply();}
+                else if(e.getAction()==MotionEvent.ACTION_UP&&scale<=1.01f){tx=0;ty=0;apply();} }
+            return true; } }
+    void showZoom(JSONObject o){ Dialog d=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout f=new FrameLayout(this); f.setBackgroundColor(0xF20A0618);
+        ZoomView zv=new ZoomView(this); zv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap bm=bitmap(o); if(bm!=null)zv.setImageBitmap(bm);
+        f.addView(zv,new FrameLayout.LayoutParams(-1,-1));
+        TextView hint=tv("قرّب بصابعين للتكبير 🔍 • دوس ✕ للإغلاق",14,Color.WHITE,true); hint.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams hl=new FrameLayout.LayoutParams(-1,-2); hl.gravity=Gravity.BOTTOM; hl.setMargins(0,0,0,dp(28)); f.addView(hint,hl);
+        Button close=btn("✕",PINK); close.setOnClickListener(v->d.dismiss());
+        FrameLayout.LayoutParams cl=new FrameLayout.LayoutParams(dp(52),dp(52)); cl.gravity=Gravity.TOP|Gravity.END; cl.setMargins(dp(14),dp(14),dp(14),dp(14)); f.addView(close,cl);
+        d.setContentView(f); d.show(); fadeIn(zv,0); }
+    void showDetail(JSONObject o){int id=o.optInt("id");content.removeAllViews();header();
+        Button back=btn("← رجوع للمتجر",CHIP);if(!dark)back.setTextColor(INK);back.setOnClickListener(v->showHome());add(content,back,-1,dp(46),4);
+        LinearLayout box=col();box.setBackground(round(Color.WHITE,24));box.setPadding(dp(16),dp(16),dp(16),dp(16));box.setElevation(dp(6));
+        FrameLayout frame=new FrameLayout(this);
+        ImageView iv=new ImageView(this);iv.setScaleType(ImageView.ScaleType.FIT_CENTER);Bitmap bm=bitmap(o);if(bm!=null)iv.setImageBitmap(bm);
+        frame.addView(iv,new FrameLayout.LayoutParams(-1,dp(320)));
+        Button zoom=btn("🔍 كبّر",PURPLE);
+        FrameLayout.LayoutParams zl=new FrameLayout.LayoutParams(-2,dp(44));zl.gravity=Gravity.BOTTOM|Gravity.END;zl.setMargins(dp(8),dp(8),dp(8),dp(8));frame.addView(zoom,zl);
+        zoom.setOnClickListener(v->showZoom(o)); iv.setOnClickListener(v->showZoom(o));
+        box.addView(frame);
+        box.addView(tv(o.optString("name"),24,INK,true));
+        box.addView(tv(stars(ratingFor(id))+" "+String.format(Locale.US,"%.1f",ratingFor(id))+" • "+catOf(id)+" • 4 سم • طباعة ملونة لاصقة لامعة",14,0xFF7A6AA8,false));
+        box.addView(tv(READY+" جنيه",28,PINK,true));
+        box.addView(tv("الاستلام من نقطة متفق عليها أو مقابلة قريبة في مكان عام. الدفع عند الاستلام.",14,INK,false));
+        LinearLayout actions=row();
+        Button fav=btn(favs.contains(id)?"❤️ في المفضلة":"🤍 ضيف للمفضلة",PURPLE);
+        fav.setOnClickListener(v->{pop(fav);if(favs.contains(id))favs.remove(id);else favs.add(id);saveState();showDetail(o);});
+        Button addB=btn("ضيف للسلة 🛒",PINK);
+        addB.setOnClickListener(v->{pop(addB);cart.put(id,cart.getOrDefault(id,0)+1);saveState();Toast.makeText(this,"اتضاف ✅",Toast.LENGTH_SHORT).show();showDetail(o);});
+        actions.addView(fav,new LinearLayout.LayoutParams(0,dp(52),1));actions.addView(addB,new LinearLayout.LayoutParams(0,dp(52),1));
+        box.addView(actions);
+        Button buy=btn("اشتري دلوقتي 💬",GREEN);
+        buy.setOnClickListener(v->{cart.put(id,cart.getOrDefault(id,0)+1);saveState();tab=3;buildNav();showCart();});
+        add(box,buy,-1,dp(54),4);add(content,box,-1,-2,6);fadeIn(box,0);
+        // reviews
+        content.addView(tv("آراء العملاء ⭐",19,dark?Color.WHITE:INK,true));
+        JSONArray revs=reviewsFor(id);
+        if(revs.length()==0){ LinearLayout ph=col();ph.setBackground(round(CHIP,18));ph.setPadding(dp(14),dp(12),dp(14),dp(12));
+            ph.addView(tv("★★★★★ \"الجودة حلوة والألوان ثابتة\" — عميل سابق (مثال)",14,dark?Color.WHITE:INK,false));
+            ph.addView(tv("لسه مفيش آراء حقيقية هنا — كن أول واحد يقيّم بعد الاستلام!",13,MUT,false));
+            add(content,ph,-1,-2,5); }
+        for(int i=revs.length()-1;i>=0;i--){JSONObject r=revs.optJSONObject(i);if(r==null)continue;
+            LinearLayout ph=col();ph.setBackground(round(Color.WHITE,18));ph.setPadding(dp(14),dp(12),dp(14),dp(12));
+            ph.addView(tv(stars(r.optInt("stars",5))+" "+r.optString("name","عميل"),14,INK,true));
+            ph.addView(tv(r.optString("text",""),14,0xFF5B4A8A,false)); add(content,ph,-1,-2,5);}
+        LinearLayout form=col();form.setBackground(round(CHIP,18));form.setPadding(dp(14),dp(12),dp(14),dp(12));
+        form.addView(tv("قيّم الستيكر ده ✍️",16,dark?Color.WHITE:INK,true));
+        final int[] chosen={5}; LinearLayout starRow=row();
+        Button[] starBtns=new Button[5];
+        for(int i=0;i<5;i++){final int s=i+1;Button sb=btn("★",0xFFF59E0B);sb.setTextSize(20);starBtns[i]=sb;
+            sb.setOnClickListener(v->{chosen[0]=s;pop(sb);for(int j=0;j<5;j++)starBtns[j].setBackground(round(j<s?0xFFF59E0B:0xFF9A8BC4,14));});
+            starRow.addView(sb,new LinearLayout.LayoutParams(0,dp(48),1));}
+        form.addView(starRow);
+        EditText rname=field("اسمك"); EditText rtext=field("رأيك في الستيكر…");
+        add(form,rname,-1,-2,4); add(form,rtext,-1,-2,4);
+        Button sendR=btn("انشر التقييم ⭐",PINK);
+        sendR.setOnClickListener(v->{ if(rtext.getText().toString().trim().isEmpty()){Toast.makeText(this,"اكتب رأيك الأول",Toast.LENGTH_SHORT).show();return;}
+            try{JSONArray a=reviewsFor(id);JSONObject r=new JSONObject();
+                r.put("name",rname.getText().toString().trim().isEmpty()?"عميل":rname.getText().toString().trim());
+                r.put("stars",chosen[0]);r.put("text",rtext.getText().toString().trim());a.put(r);
+                prefs.edit().putString("reviews_"+id,a.toString()).apply();
+                Toast.makeText(this,"شكرًا على تقييمك ⭐",Toast.LENGTH_SHORT).show();showDetail(o);}catch(Exception ignored){} });
+        add(form,sendR,-1,dp(52),4); add(content,form,-1,-2,6);
+        content.addView(tv("ممكن يعجبك كمان ✨",18,dark?Color.WHITE:INK,true));
+        gridHolder=col();content.addView(gridHolder);
+        List<JSONObject> rel=new ArrayList<>();for(int i=0;i<items.length()&&rel.size()<4;i++){JSONObject x=items.optJSONObject(i);if(x!=null&&x.optInt("id")!=id&&catOf(x.optInt("id")).equals(catOf(id)))rel.add(x);}
+        for(int i=0;i<rel.size();i+=2){LinearLayout r=row();for(int j=i;j<Math.min(i+2,rel.size());j++)r.addView(card(rel.get(j)),new LinearLayout.LayoutParams(0,-2,1));gridHolder.addView(r);}}
+    void showCategories(){content.removeAllViews();header();content.addView(tv("تصفح بالتصنيف 🧭",22,dark?Color.WHITE:INK,true));
+        String[][] cats={{"🔥","الأكثر طلبًا","اللي الناس بتطلبه أكتر"},{"🌸","أنمي","شخصيات وستايل أنمي"},{"🧸","كيوت","لطيف وملون"},{"⭐","مميز ⭐","قطع مميزة من الكوليكشن"},{"🛍️","الكل","كل الـ23 تصميم"}};
+        int delay=0;
+        for(String[] c:cats){LinearLayout box=row();box.setBackground(grad(dark?0xFF33205F:0xFF7A4FD0,PINK,20));box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setGravity(Gravity.CENTER_VERTICAL);pressFx(box);
+            box.addView(tv(c[0],30,Color.WHITE,false));
+            LinearLayout t=col();t.addView(tv(c[1],19,Color.WHITE,true));t.addView(tv(c[2],13,0xFFFFE3EF,false));
+            box.addView(t,new LinearLayout.LayoutParams(0,-2,1));box.addView(tv("›",28,GOLD,true));
+            box.setOnClickListener(v->{category=c[1];tab=0;buildNav();showHome();});add(content,box,-1,-2,5);fadeIn(box,delay);delay+=80;}}
+    void showFavorites(){content.removeAllViews();header();content.addView(tv("المفضلة ❤️",22,dark?Color.WHITE:INK,true));
+        gridHolder=col();content.addView(gridHolder);
+        List<JSONObject> list=new ArrayList<>();for(int i=0;i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o!=null&&favs.contains(o.optInt("id")))list.add(o);}
+        if(list.isEmpty()){gridHolder.addView(tv("لسه مفيش مفضلة. دوس 🤍 على أي ستيكر يعجبك",16,MUT,false));return;}
+        for(int i=0;i<list.size();i+=2){LinearLayout r=row();for(int j=i;j<Math.min(i+2,list.size());j++)r.addView(card(list.get(j)),new LinearLayout.LayoutParams(0,-2,1));
+            if(list.size()%2==1&&i==list.size()-1)r.addView(new Space(this),new LinearLayout.LayoutParams(0,-2,1));gridHolder.addView(r);}}
+    EditText field(String hint){return field(hint,InputType.TYPE_CLASS_TEXT);}
+    EditText field(String hint,int type){EditText e=new EditText(this);e.setHint(hint);e.setTextColor(INK);e.setHintTextColor(0xFF8A7BB8);
+        e.setBackground(round(Color.WHITE,16));e.setPadding(dp(16),dp(13),dp(16),dp(13));e.setInputType(type);return e;}
+
+    // local order tracking
+    JSONArray orders(){ try{return new JSONArray(prefs.getString("orders","[]"));}catch(Exception e){return new JSONArray();} }
+    String saveOrder(String summary,int total){ String code="SL-"+(1000+orders().length()+1);
+        try{JSONArray a=orders();JSONObject o=new JSONObject();
+            o.put("code",code);o.put("summary",summary);o.put("total",total);o.put("status",0);
+            o.put("date",new SimpleDateFormat("dd/MM HH:mm",Locale.US).format(new Date()));a.put(o);
+            prefs.edit().putString("orders",a.toString()).apply();}catch(Exception ignored){}
+        notifyUser(code.hashCode(),"تم استلام طلبك 📦","طلب "+code+" اتسجل. تابع حالته من تبويب طلباتي.");
+        return code; }
+    String[] STATUS={"تم الاستلام 📥","بيتجهز 🎨","جاهز للاستلام ✅","تم الاستلام 🎉"};
+    void showOrders(){content.removeAllViews();header();content.addView(tv("طلباتي 📦",22,dark?Color.WHITE:INK,true));
+        JSONArray a=orders();
+        if(a.length()==0){content.addView(tv("لسه معملتش طلبات. أول طلب هيظهر هنا وتقدر تتبعه خطوة بخطوة.",16,MUT,false));
+            Button b=btn("ابدأ التسوق 🛍️",PINK);b.setOnClickListener(v->{tab=0;buildNav();showHome();});add(content,b,-1,dp(54),6);return;}
+        for(int i=a.length()-1;i>=0;i--){final int idx=i;JSONObject o=a.optJSONObject(i);if(o==null)continue;
+            int st=o.optInt("status",0);
+            LinearLayout box=col();box.setBackground(round(Color.WHITE,20));box.setPadding(dp(16),dp(14),dp(16),dp(14));box.setElevation(dp(4));
+            LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(tv("طلب "+o.optString("code"),18,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+            top.addView(tv(o.optString("date"),12,0xFF9A8BC4,false));box.addView(top);
+            box.addView(tv(o.optString("summary"),14,0xFF5B4A8A,false));
+            box.addView(tv("الإجمالي: "+o.optInt("total")+" جنيه • الدفع عند الاستلام",15,PINK,true));
+            // timeline
+            LinearLayout tl=row();tl.setGravity(Gravity.CENTER_VERTICAL);
+            for(int s=0;s<4;s++){TextView dot=tv(s<=st?"●":"○",20,s<=st?PINK:0xFFD8CEF5,true);dot.setGravity(Gravity.CENTER);
+                tl.addView(dot,new LinearLayout.LayoutParams(0,-2,1));
+                if(s<3){View line=new View(this);line.setBackgroundColor(s<st?PINK:0xFFD8CEF5);tl.addView(line,new LinearLayout.LayoutParams(0,dp(3),1));}}
+            box.addView(tl);
+            LinearLayout labels=row();
+            for(int s=0;s<4;s++){TextView l=tv(STATUS[s],10,s==st?PINK:0xFF9A8BC4,s==st);l.setGravity(Gravity.CENTER);labels.addView(l,new LinearLayout.LayoutParams(0,-2,1));}
+            box.addView(labels);
+            if(st<3){Button adv=btn("تحديث الحالة: "+STATUS[st+1],PURPLE);
+                adv.setOnClickListener(v->{try{JSONArray all=orders();all.getJSONObject(idx).put("status",st+1);
+                    prefs.edit().putString("orders",all.toString()).apply();
+                    notifyUser(o.optString("code").hashCode(),"طلبك اتحرك 📦","طلب "+o.optString("code")+" بقى: "+STATUS[st+1]);
+                    showOrders();}catch(Exception ignored){}});
+                add(box,adv,-1,dp(48),4);}
+            add(content,box,-1,-2,6);fadeIn(box,(a.length()-1-i)*90);}}
+    void showCustom(){content.removeAllViews();header();
+        LinearLayout hero=col();hero.setBackground(grad(PURPLE,PINK,24));hero.setPadding(dp(18),dp(16),dp(18),dp(16));
+        hero.addView(tv("🎨 صمم ستيكرك الخاص",23,Color.WHITE,true));
+        hero.addView(tv("شخصية، صورة، اسم، أو أي فكرة — بـ"+CUSTOM+" جنيه ومقاس 4 سم",15,Color.WHITE,false));add(content,hero,-1,-2,6);fadeIn(hero,0);
+        EditText name=field("اسمك");
+        EditText desc=field("وصف التصميم / الشخصية / الكلام اللي عليه",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        EditText qty=field("العدد",InputType.TYPE_CLASS_NUMBER);qty.setText("1");
+        EditText place=field("مكان الاستلام القريب منك");
+        EditText notes=field("ملاحظات (اختياري)",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        for(EditText e:new EditText[]{name,desc,qty,place,notes})add(content,e,-1,-2,5);
+        TextView total=tv("الإجمالي: "+CUSTOM+" جنيه",18,GOLD,true);content.addView(total);
+        qty.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}public void afterTextChanged(Editable s){int q=1;try{q=Math.max(1,Integer.parseInt(s.toString()));}catch(Exception ignored){}total.setText("الإجمالي: "+(q*CUSTOM)+" جنيه");}});
+        Button send=btn("ابعت الطلب واتساب 💬",GREEN);
+        send.setOnClickListener(v->{if(desc.getText().toString().trim().isEmpty()){Toast.makeText(this,"اكتب وصف التصميم الأول",Toast.LENGTH_SHORT).show();return;}
+            int q=1;try{q=Math.max(1,Integer.parseInt(qty.getText().toString()));}catch(Exception ignored){}
+            String summary="ستيكر خاص × "+q+" — "+desc.getText().toString().trim();
+            String code=saveOrder(summary,q*CUSTOM);
+            shareWhatsApp("طلب ستيكر خاص من Mady's stickers SL ⭐\nرقم الطلب: "+code+"\nالاسم: "+name.getText()+"\nالوصف: "+desc.getText()+"\nالعدد: "+q+"\nالمقاس: 4 سم\nالسعر: "+(q*CUSTOM)+" جنيه ("+CUSTOM+" للواحد)\nالاستلام: "+place.getText()+"\nملاحظات: "+notes.getText());});
+        add(content,send,-1,dp(56),6);}
+    void showCart(){content.removeAllViews();header();content.addView(tv("سلة الطلب 🛒",22,dark?Color.WHITE:INK,true));
+        if(cart.isEmpty()){content.addView(tv("السلة فاضية 😢",18,MUT,false));
+            Button b=btn("ابدأ التسوق 🛍️",PINK);b.setOnClickListener(v->{tab=0;buildNav();showHome();});add(content,b,-1,dp(54),6);return;}
+        for(Map.Entry<Integer,Integer> e:new ArrayList<>(cart.entrySet())){
+            JSONObject o=null;for(int i=0;i<items.length();i++){JSONObject x=items.optJSONObject(i);if(x!=null&&x.optInt("id")==e.getKey())o=x;}
+            LinearLayout r=row();r.setBackground(round(Color.WHITE,18));r.setPadding(dp(10),dp(10),dp(10),dp(10));r.setGravity(Gravity.CENTER_VERTICAL);r.setElevation(dp(3));
+            ImageView iv=new ImageView(this);iv.setScaleType(ImageView.ScaleType.FIT_CENTER);if(o!=null){Bitmap bm=bitmap(o);if(bm!=null)iv.setImageBitmap(bm);}
+            r.addView(iv,new LinearLayout.LayoutParams(dp(64),dp(64)));
+            LinearLayout t=col();t.addView(tv("ستيكر "+e.getKey(),16,INK,true));t.addView(tv((e.getValue()*READY)+" جنيه • 4 سم",14,PINK,true));
+            r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+            Button minus=btn("−",PURPLE),plus=btn("+",PINK);
+            minus.setOnClickListener(v->{int q=cart.getOrDefault(e.getKey(),0)-1;if(q<=0)cart.remove(e.getKey());else cart.put(e.getKey(),q);saveState();showCart();});
+            plus.setOnClickListener(v->{pop(plus);cart.put(e.getKey(),cart.getOrDefault(e.getKey(),0)+1);saveState();showCart();});
+            r.addView(minus,new LinearLayout.LayoutParams(dp(46),dp(46)));r.addView(plus,new LinearLayout.LayoutParams(dp(46),dp(46)));
+            add(content,r,-1,-2,5);}
+        // coupon
+        LinearLayout cp=row();cp.setGravity(Gravity.CENTER_VERTICAL);
+        EditText code=field("🎟️ كود خصم (جرّب MADY10)");code.setText(coupon);
+        Button apply=btn("طبّق",PURPLE);
+        apply.setOnClickListener(v->{String c=code.getText().toString().trim().toUpperCase(Locale.US);
+            if(c.equals("MADY10")||c.equals("SL20")||c.equals("FIRST5")){coupon=c;saveState();pop(apply);
+                Toast.makeText(this,"اتطبق خصم "+discountPct()+"% 🎉",Toast.LENGTH_SHORT).show();
+                notifyUser(9,"كوبون اتفعل 🎟️","خصم "+discountPct()+"% على طلبك بكود "+c);}
+            else{coupon="";saveState();Toast.makeText(this,"الكود مش صحيح 😢",Toast.LENGTH_SHORT).show();}
+            showCart();});
+        cp.addView(code,new LinearLayout.LayoutParams(0,dp(52),1));
+        LinearLayout.LayoutParams apl=new LinearLayout.LayoutParams(dp(84),dp(52));apl.setMargins(dp(6),0,0,0);cp.addView(apply,apl);
+        add(content,cp,-1,-2,5);
+        LinearLayout summary=col();summary.setBackground(round(CHIP,20));summary.setPadding(dp(16),dp(14),dp(16),dp(14));
+        summary.addView(tv("ملخص الطلب",18,dark?Color.WHITE:INK,true));
+        String sum="عدد الستيكرات: "+cartCount()+"\nسعر الواحد: "+READY+" جنيه\nالمجموع: "+cartSubtotal()+" جنيه";
+        if(discountPct()>0)sum+="\nخصم "+coupon+" ("+discountPct()+"%): −"+(cartSubtotal()*discountPct()/100)+" جنيه";
+        sum+="\nالاستلام: نقطة متفق عليها / مقابلة عامة قريبة\nالدفع: عند الاستلام";
+        summary.addView(tv(sum,15,MUT,false));
+        summary.addView(tv("الإجمالي: "+cartTotal()+" جنيه",22,GOLD,true));add(content,summary,-1,-2,6);
+        EditText name=field("اسمك");
+        EditText place=field("مكان الاستلام القريب منك");
+        add(content,name,-1,-2,5);add(content,place,-1,-2,5);
+        Button send=btn("أكد الطلب واتساب 💬",GREEN);
+        send.setOnClickListener(v->{StringBuilder sb=new StringBuilder();StringBuilder lines=new StringBuilder();
+            for(Map.Entry<Integer,Integer> e:cart.entrySet())lines.append("• ستيكر ").append(e.getKey()).append(" × ").append(e.getValue()).append(" = ").append(e.getValue()*READY).append(" جنيه\n");
+            String code2=saveOrder(cartCount()+" ستيكر جاهز"+(discountPct()>0?" • كوبون "+coupon:""),cartTotal());
+            sb.append("طلب ستيكرات من Mady's stickers SL ⭐\nرقم الطلب: ").append(code2).append("\nالاسم: ").append(name.getText()).append("\n").append(lines);
+            if(discountPct()>0)sb.append("خصم ").append(coupon).append(" (").append(discountPct()).append("%): −").append(cartSubtotal()*discountPct()/100).append(" جنيه\n");
+            sb.append("المقاس: 4 سم\nالإجمالي: ").append(cartTotal()).append(" جنيه\nالاستلام: ").append(place.getText());
+            cart.clear();coupon="";saveState();shareWhatsApp(sb.toString());
+            tab=4;buildNav();showOrders();});
+        add(content,send,-1,dp(56),6);
+        Button clear=btn("فضي السلة",CHIP);if(!dark)clear.setTextColor(INK);clear.setOnClickListener(v->{cart.clear();coupon="";saveState();showCart();});add(content,clear,-1,dp(48),4);}
+    void shareWhatsApp(String msg){Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,msg);i.setPackage("com.whatsapp");
+        try{startActivity(i);}catch(Exception e){i.setPackage(null);startActivity(Intent.createChooser(i,"ابعت الطلب"));}}
+    void checkUpdate(){new Thread(()->{try{JSONObject o=new JSONObject(http("https://api.github.com/repos/"+REPO+"/releases/latest"));
+        String tag=o.optString("tag_name","");if(!tag.isEmpty()&&!tag.equals(VERSION)){
+            JSONArray a=o.getJSONArray("assets");String url=a.length()>0?a.getJSONObject(0).getString("browser_download_url"):o.getString("html_url");
+            runOnUiThread(()->new AlertDialog.Builder(this).setTitle("في تحديث جديد ⭐").setMessage("إصدار "+tag+" جاهز. تحدث من جوه التطبيق؟")
+                .setPositiveButton("حدث دلوقتي",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))))
+                .setNegativeButton("بعدين",null).show());}}catch(Exception ignored){}}).start();}
+}
