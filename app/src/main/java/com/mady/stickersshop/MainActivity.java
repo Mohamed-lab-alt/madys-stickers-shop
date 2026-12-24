@@ -17,7 +17,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     static final String REPO="Mohamed-lab-alt/madys-stickers-shop";
-    static final String VERSION="v3.1.0";
+    static final String VERSION="v3.3.0";
     static final int READY=15, CUSTOM=20;
     static final int PINK=0xFFFF2D78, PURPLE=0xFF7A4FD0, GOLD=0xFFFFC531, GREEN=0xFF25D366;
     // theme (dark default, light toggle)
@@ -166,12 +166,12 @@ public class MainActivity extends Activity {
     String stars(float r){int f=Math.round(r);StringBuilder s=new StringBuilder();for(int i=0;i<5;i++)s.append(i<f?"★":"☆");return s.toString();}
 
     void header(){LinearLayout h=row();h.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout titles=col();titles.addView(tv("Mady's stickers SL ⭐",20,dark?Color.WHITE:INK,true));
+        LinearLayout titles=col();TextView shopTitle=tv("Mady's stickers SL ⭐",20,dark?Color.WHITE:INK,true);shopTitle.setOnLongClickListener(v->{claimAdmin();return true;});titles.addView(shopTitle);
         titles.addView(tv("ستيكراتك المفضلة • 4 سم • استلام قريب",11,MUT,false));
         h.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
         Button theme=btn(dark?"☀️":"🌙",CHIP); if(!dark)theme.setTextColor(INK);
         theme.setOnClickListener(v->{dark=!dark;prefs.edit().putBoolean("dark",dark).apply();applyTheme();buildMain();route(tab);});
-        Button adm=btn("🔐",CHIP);adm.setOnClickListener(v->adminGate());h.addView(adm,new LinearLayout.LayoutParams(dp(44),dp(42)));
+        if(isAdminDevice()){Button adm=btn("🔐",CHIP);adm.setOnClickListener(v->showAdmin());h.addView(adm,new LinearLayout.LayoutParams(dp(44),dp(42)));}
         h.addView(theme,new LinearLayout.LayoutParams(dp(44),dp(42)));
         Button cartB=btn("🛒 "+cartCount(),PINK);cartB.setOnClickListener(v->{tab=3;buildNav();showCart();});
         LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(dp(64),dp(42));cl.setMargins(dp(6),0,0,0);h.addView(cartB,cl);
@@ -380,21 +380,22 @@ public class MainActivity extends Activity {
                 add(box,adv,-1,dp(48),4);}
             add(content,box,-1,-2,6);fadeIn(box,(a.length()-1-i)*90);}}
 
-    // Mady admin mode (PIN he sets on first use)
-    boolean adminUnlocked=false;
-    void adminGate(){ if(adminUnlocked){showAdmin();return;}
-        boolean hasPin=prefs.contains("admin_pin");
-        EditText pin=new EditText(this);pin.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        pin.setHint(hasPin?"اكتب الـPIN":"اعمل PIN جديد (4 أرقام على الأقل)");pin.setGravity(Gravity.CENTER);pin.setTextSize(20);
-        new AlertDialog.Builder(this).setTitle(hasPin?"🔐 وضع مادي":"🔐 أول مرة؟ اعمل PIN بتاعك")
-            .setMessage(hasPin?"اكتب الـPIN عشان تفتح صندوق الطلبات":"الـPIN ده بتاعك انت بس يا مادي، هيفتح إدارة الطلبات")
-            .setView(pin).setPositiveButton(hasPin?"افتح":"احفظ وافتح",(d,w)->{
-                String v=pin.getText().toString().trim();
-                if(!hasPin){ if(v.length()<4){Toast.makeText(this,"الـPIN لازم 4 أرقام على الأقل",Toast.LENGTH_SHORT).show();return;}
-                    prefs.edit().putString("admin_pin",String.valueOf(v.hashCode())).apply();adminUnlocked=true;showAdmin(); }
-                else if(String.valueOf(v.hashCode()).equals(prefs.getString("admin_pin",""))){adminUnlocked=true;showAdmin();}
-                else Toast.makeText(this,"الـPIN غلط 😢",Toast.LENGTH_SHORT).show();
-            }).setNegativeButton("إلغاء",null).show(); }
+    // Mady admin mode: no PIN. First-claim lock to Mady's device only.
+    // Devices that had set a PIN in older versions are auto-claimed as Mady's and the PIN is removed.
+    // Fresh installs show no admin button; Mady claims a new phone by long-pressing the shop title once.
+    boolean isAdminDevice(){
+        if(prefs.getBoolean("admin_owner_device",false))return true;
+        if(prefs.contains("admin_pin")){prefs.edit().putBoolean("admin_owner_device",true).remove("admin_pin").apply();return true;}
+        return false;
+    }
+    void claimAdmin(){
+        if(isAdminDevice()){showAdmin();return;}
+        new AlertDialog.Builder(this).setTitle("👑 ده تليفون مادي؟")
+            .setMessage("هيتثبت وضع الإدارة على الجهاز ده بس، من غير PIN. لو ده تليفون عميل دوس إلغاء.")
+            .setPositiveButton("أيوه، أنا مادي",(d,w)->{prefs.edit().putBoolean("admin_owner_device",true).remove("admin_pin").apply();
+                Toast.makeText(this,"اتثبت وضع مادي على الجهاز ده 👑",Toast.LENGTH_SHORT).show();showAdmin();})
+            .setNegativeButton("إلغاء",null).show();
+    }
     void showAdmin(){content.removeAllViews();header();
         content.addView(tv("🔐 صندوق طلبات مادي",22,dark?Color.WHITE:INK,true));
         JSONArray a=orders();int revenue=0,pending=0;
@@ -438,12 +439,9 @@ public class MainActivity extends Activity {
                 .setNegativeButton("لأ",null).show());
             LinearLayout.LayoutParams dl2=new LinearLayout.LayoutParams(0,dp(42),1);dl2.setMargins(dp(4),0,0,0);acts.addView(del,dl2);
             box.addView(acts);add(content,box,-1,-2,4);fadeIn(box,(a.length()-1-i)*70);}
-        Button lock=btn("🔒 اقفل وضع مادي",CHIP);if(!dark)lock.setTextColor(INK);
-        lock.setOnClickListener(v->{adminUnlocked=false;tab=0;buildNav();showHome();});
-        add(content,lock,-1,dp(48),4);
-        Button changePin=btn("غيّر الـPIN",CHIP);if(!dark)changePin.setTextColor(INK);
-        changePin.setOnClickListener(v->{prefs.edit().remove("admin_pin").apply();adminUnlocked=false;adminGate();});
-        add(content,changePin,-1,dp(48),4); }
+        Button lock=btn("🏠 ارجع للمتجر",CHIP);if(!dark)lock.setTextColor(INK);
+        lock.setOnClickListener(v->{tab=0;buildNav();showHome();});
+        add(content,lock,-1,dp(48),4); }
     void showCustom(){content.removeAllViews();header();
         LinearLayout hero=col();hero.setBackground(grad(PURPLE,PINK,24));hero.setPadding(dp(18),dp(16),dp(18),dp(16));
         hero.addView(tv("🎨 صمم ستيكرك الخاص",23,Color.WHITE,true));
